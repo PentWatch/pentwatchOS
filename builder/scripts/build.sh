@@ -20,6 +20,7 @@
 #     devices/<device>/kernel/    custom kernel (zImage-dtb, Image.gz-dtb, ...),
 #                                 repacked into the stock boot.img ramdisk
 #     devices/<device>/boot/boot.img  complete custom boot image, used as-is
+#     branding/*bootanimation*.zip    boot animation for every device
 #   overlay/<device>/system/... optional PentWatch files, applied last
 #   overlay/<device>/vendor/... optional PentWatch files, applied last
 #   out/                        build results
@@ -302,6 +303,24 @@ fi
 if [ -d "$OVERLAY" ]; then
   log "Applying PentWatch overlay ($OVERLAY)"
   apply_tree "$OVERLAY"
+fi
+
+# Boot animation from branding/. It is repacked without compression because
+# Android only plays bootanimation.zip files whose entries are stored.
+BOOTANIM_SRC="$(find "$ROM/branding" -maxdepth 1 -type f -iname '*bootanimation*.zip' 2>/dev/null | sort | head -1)"
+if [ -n "$BOOTANIM_SRC" ]; then
+  log "Installing boot animation $(basename "$BOOTANIM_SRC")"
+  anim="$TMP/bootanim"
+  mkdir -p "$anim"
+  unzip -q "$BOOTANIM_SRC" -d "$anim"
+  desc="$(find "$anim" -name desc.txt -print -quit)"
+  [ -n "$desc" ] || die "$(basename "$BOOTANIM_SRC") has no desc.txt"
+  anim_root="$(dirname "$desc")"
+  echo "   desc.txt: $(head -1 "$desc" | tr -d '\r')"
+  rm -f "$TMP/bootanimation.zip"
+  (cd "$anim_root" && zip -q -0 -X "$TMP/bootanimation.zip" desc.txt \
+     && zip -q -0 -X -r "$TMP/bootanimation.zip" . -x desc.txt)
+  install_file "$TMP/bootanimation.zip" "$SYS_ROOT/media/bootanimation.zip"
 fi
 
 log "Branding build.prop"
