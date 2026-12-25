@@ -8,8 +8,9 @@
 #
 # Custom kernel per device (optional), from repository variables:
 #   KERNEL_SOURCE_ROVER, KERNEL_SOURCE_RUBYFISH
-# Value: "owner/repo" (newest release's AnyKernel3 zip) or a direct zip URL.
-# A kernel committed in devices/<device>/kernel/ takes priority.
+# Value: "owner/repo" (newest release's boot .img, or its AnyKernel3
+# zip) or a direct URL. A kernel committed in devices/<device>/kernel/ or a boot
+# image in devices/<device>/boot/ takes priority.
 
 name: Build ROM
 
@@ -131,10 +132,10 @@ jobs:
         run: |
           var="KERNEL_SOURCE_${DEVICE^^}"
           kdir="devices/$DEVICE/kernel"
-          if ls "$kdir"/* >/dev/null 2>&1; then
-            echo "Using kernel committed in $kdir"
+          if ls "$kdir"/* "devices/$DEVICE/boot/boot.img" 2>/dev/null | grep -q .; then
+            echo "Using kernel committed in devices/$DEVICE"
           elif [ -n "${!var:-}" ]; then
-            bash tools/fetch-kernel.sh "${!var}" "$kdir"
+            bash tools/fetch-kernel.sh "${!var}" "devices/$DEVICE" "$DEVICE"
           else
             echo "No custom kernel for $DEVICE, keeping the stock one"
           fi

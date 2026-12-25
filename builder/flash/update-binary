@@ -38,12 +38,32 @@ for m in /system_root /system /vendor; do
   umount "$m" 2>/dev/null
 done
 
+# The exit status of a pipe hides unzip errors, so read the partition back.
+verify_image() {
+  line="$(unzip -p "$ZIPFILE" checksums.txt | grep " $1\$")"
+  want="${line%% *}"
+  size="${line#* }"
+  size="${size%% *}"
+  [ -n "$want" ] && [ -n "$size" ] || abort "No checksum for $1"
+  if ! command -v sha256sum >/dev/null 2>&1; then
+    ui_print "  WARNING: no sha256sum in this recovery, $2 not verified"
+    return 0
+  fi
+  sync
+  echo 3 > /proc/sys/vm/drop_caches 2>/dev/null
+  got="$(head -c "$size" "$BLOCK/$2" | sha256sum)"
+  got="${got%% *}"
+  [ "$got" = "$want" ] || abort "$2 was not written correctly, do not reboot"
+  ui_print "  $2 verified"
+}
+
 flash_image() {
   # $1 = image name inside the zip, $2 = partition name
   if unzip -l "$ZIPFILE" | grep -q " $1\$"; then
     ui_print "Flashing $2..."
     unzip -p "$ZIPFILE" "$1" | dd of="$BLOCK/$2" bs=4096 2>/dev/null \
       || abort "Failed writing $2"
+    verify_image "$1" "$2"
   fi
 }
 
@@ -52,5 +72,5 @@ flash_image vendor.img vendor
 flash_image boot.img boot
 
 sync
-ui_print "Done. Wipe data/cache if you came from stock or another ROM."
+ui_print "Done. Coming from stock or another ROM: Wipe, Format Data."
 exit 0

@@ -60,5 +60,12 @@ runs it automatically.
 ## Flashing
 
 Boot TWRP, copy the zip to the watch (`adb push` or `adb sideload`), install it,
-then wipe data and cache when coming from stock or another ROM. The installer
-refuses to flash on a different device model.
+then use Wipe > Format Data when coming from stock or another ROM. The installer
+refuses to flash on a different device model and reads every partition back to
+check it.
+
+Without TWRP: extract the zip on a PC, put the watch in the bootloader and run
+`./flash-fastboot.sh --wipe` (it erases user data; leave `--wipe` out for updates).
+
+Both methods need vbmeta verification disabled once:
+`fastboot --disable-verity --disable-verification flash vbmeta vbmeta.img`

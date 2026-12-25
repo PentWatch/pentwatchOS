@@ -34,10 +34,11 @@ Edit files on github.com (or with git) and commit to `main`. Any change in
 ## Custom kernel
 
 For rubyfish the newest release of `PentWatch/PentwatchOS-ticwatch-kernel` is
-used automatically (its AnyKernel3 zip). To change it, create a repository
+used automatically (its boot `.img`, or its AnyKernel3 zip in older releases). To change it, create a repository
 variable (Settings -> Secrets and variables -> Actions -> Variables):
 `KERNEL_SOURCE_RUBYFISH` / `KERNEL_SOURCE_ROVER` = `owner/repo` or a direct
-zip URL. A kernel committed in `devices/<device>/kernel/` always wins.
+URL. A kernel in `devices/<device>/kernel/` or a complete boot image in
+`devices/<device>/boot/boot.img` always wins.
 
 ## Stock images
 

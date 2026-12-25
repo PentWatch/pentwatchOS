@@ -214,6 +214,11 @@ fi
 # --- 3. Apply replace/ tree -------------------------------------------------
 
 log "Applying replace tree ($REPLACE)"
+# Keep a copy of the stock privileged-permission whitelists: replacing one can
+# drop entries that stock apps still need, and Android 9 then never boots.
+mkdir -p "$TMP/privapp-stock"
+find "$SYS_ROOT/etc/permissions" -maxdepth 1 -type f -name 'privapp-permissions*.xml' \
+  -exec cp {} "$TMP/privapp-stock/" \; 2>/dev/null || true
 apply_tree "$REPLACE"
 
 # --- 4. Apply APK resource patches -----------------------------------------
@@ -236,6 +241,13 @@ patch_apk() {
   decoded="$work/decoded"
   built="$work/built.apk"
   mkdir -p "$work"
+
+  # Rewriting the zip drops the v2/v3 signing block, so without a v1 signature
+  # Android would find no certificate and ignore the app.
+  if ! unzip -l "$apk" | grep -qE 'META-INF/[^/]+\.(RSA|DSA|EC)$'; then
+    warn "$apk_name has no v1 signature"
+    return 1
+  fi
 
   # Every step returns on failure: set -e is not active when the caller
   # checks this function's status, and the stock APK must stay untouched.
@@ -304,6 +316,18 @@ if [ -d "$OVERLAY" ]; then
   log "Applying PentWatch overlay ($OVERLAY)"
   apply_tree "$OVERLAY"
 fi
+
+# Put back the stock whitelist entries lost in steps 3 and 5.
+for stock_xml in "$TMP/privapp-stock"/*.xml; do
+  [ -f "$stock_xml" ] || continue
+  current="$SYS_ROOT/etc/permissions/$(basename "$stock_xml")"
+  if [ -f "$current" ] && ! cmp -s "$stock_xml" "$current"; then
+    log "Merging $(basename "$stock_xml") with the stock one"
+    python3 "$SCRIPT_DIR/merge_privapp.py" "$stock_xml" "$current" "$TMP/privapp-merged.xml" \
+      || die "could not merge $(basename "$stock_xml")"
+    cat "$TMP/privapp-merged.xml" > "$current"
+  fi
+done
 
 # Boot animation from branding/. It is repacked without compression because
 # Android only plays bootanimation.zip files whose entries are stored.
@@ -385,6 +409,12 @@ elif [ "$INCLUDE_BOOT" = 1 ]; then
   BOOT_IMG="$STOCK/boot.img"
 fi
 
+# The stock dtbo refers to labels of the kernel device tree. A device tree built
+# without them (dtc -@) cannot be combined with it and the watch does not boot.
+if [ "$DEVICE" = rubyfish ] && [ -n "$BOOT_IMG" ] && ! grep -qa '__symbols__' "$BOOT_IMG"; then
+  die "the kernel device tree has no __symbols__, it would not boot with the stock dtbo"
+fi
+
 # --- 7. Pack flashable zip --------------------------------------------------
 
 ZIP_NAME="${ROM_NAME}-${DISPLAY_ID}_${DEVICE}_${ROM_VERSION}.zip"
@@ -396,9 +426,14 @@ sed -e "s/@DEVICE@/$DEVICE/g" -e "s/@ROM_NAME@/$ROM_NAME $ROM_VERSION/g" \
 cp "$FLASH_DIR/updater-script" "$PKG/META-INF/com/google/android/updater-script"
 mv "$TMP/system.img" "$TMP/vendor.img" "$PKG/"
 [ -z "$BOOT_IMG" ] || cp "$BOOT_IMG" "$PKG/boot.img"
+cp "$FLASH_DIR/flash-fastboot.sh" "$PKG/"
+# "<sha256> <size> <name>" per image, checked by update-binary after writing.
+for img in "$PKG"/*.img; do
+  echo "$(sha256sum < "$img" | cut -d' ' -f1) $(stat -c %s "$img") $(basename "$img")"
+done > "$PKG/checksums.txt"
 
 rm -f "$OUT/$ZIP_NAME"
-(cd "$PKG" && zip -q -r -9 "$OUT/$ZIP_NAME" META-INF ./*.img)
+(cd "$PKG" && zip -q -r -9 "$OUT/$ZIP_NAME" META-INF checksums.txt flash-fastboot.sh ./*.img)
 (cd "$OUT" && sha256sum "$ZIP_NAME" > "$ZIP_NAME.sha256")
 
 log "Done: $OUT/$ZIP_NAME ($(du -h "$OUT/$ZIP_NAME" | cut -f1))"

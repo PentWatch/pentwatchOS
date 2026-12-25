@@ -1,22 +1,27 @@
 #!/usr/bin/env bash
 # Download a custom kernel and put it where build.sh looks for it.
 #
-# Usage: fetch-kernel.sh <source> <dest kernel dir>
+# Usage: fetch-kernel.sh <source> <device dir> <device>
+#
+# A complete boot image goes to <device dir>/boot/boot.img and is flashed as is.
+# A bare kernel goes to <device dir>/kernel/ and is repacked by build.sh.
 #
 # <source> is either:
 #   - owner/repo : the newest release (pre-releases included) of that GitHub
-#                  repository; its AnyKernel3 zip (or any .zip) is used
-#   - a direct http(s) URL to an AnyKernel3 zip or a bare kernel image
+#                  repository; its *<device>*.img boot image is used, or its
+#                  AnyKernel3 zip (or any .zip) when there is no boot image
+#   - a direct http(s) URL to a boot image, an AnyKernel3 zip or a bare kernel
 # Needs GH_TOKEN for owner/repo sources (the workflow token is enough for
 # public repositories).
 
 set -euo pipefail
 
 SRC="${1:?source}"
-DEST="${2:?destination dir}"
+DEVICE_DIR="${2:?device dir}"
+DEVICE="${3:?device}"
+DEST="$DEVICE_DIR/kernel"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
-mkdir -p "$DEST"
 
 if [[ "$SRC" == http://* || "$SRC" == https://* ]]; then
   echo "Downloading kernel from URL"
@@ -25,12 +30,22 @@ else
   tag="$(gh api "repos/$SRC/releases?per_page=1" --jq '.[0].tag_name')"
   [ -n "$tag" ] && [ "$tag" != null ] || { echo "no releases in $SRC" >&2; exit 1; }
   asset="$(gh api "repos/$SRC/releases/tags/$tag" \
-    --jq '[.assets[].name | select(endswith(".zip"))] | (map(select(startswith("AnyKernel"))) + .) | .[0]')"
-  [ -n "$asset" ] && [ "$asset" != null ] || { echo "no .zip asset in $SRC@$tag" >&2; exit 1; }
+    --jq "[.assets[].name] | (map(select(contains(\"$DEVICE\") and endswith(\".img\")))
+      + map(select(startswith(\"AnyKernel\") and endswith(\".zip\")))
+      + map(select(endswith(\".zip\")))) | .[0]")"
+  [ -n "$asset" ] && [ "$asset" != null ] || { echo "no $DEVICE .img or .zip asset in $SRC@$tag" >&2; exit 1; }
   echo "Downloading $asset from $SRC@$tag"
   gh release download "$tag" -R "$SRC" -p "$asset" -O "$TMP/kernel.dl"
 fi
 
+if head -c 8 "$TMP/kernel.dl" | grep -qa '^ANDROID!'; then
+  mkdir -p "$DEVICE_DIR/boot"
+  mv "$TMP/kernel.dl" "$DEVICE_DIR/boot/boot.img"
+  echo "Kernel: complete boot.img ($(du -h "$DEVICE_DIR/boot/boot.img" | cut -f1))"
+  exit 0
+fi
+
+mkdir -p "$DEST"
 if unzip -l "$TMP/kernel.dl" >/dev/null 2>&1; then
   # AnyKernel3 zip: the kernel image sits at the top level.
   for name in zImage-dtb Image.gz-dtb Image.gz zImage Image; do
