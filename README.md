@@ -11,6 +11,7 @@ devices/<device>/replace/vendor/...   files copied over the stock vendor
 devices/<device>/patches/<App>.apk/   strings.xml.part overrides for stock apps
 config/deletefiles.txt                stock files removed before building
 overlay/<device>/system/...           your own files, copied last
+branding/                             boot animation (.zip) and default watch face (.apk)
 devices/<device>/kernel/zImage-dtb    your custom kernel (repacked into the stock boot.img)
 devices/<device>/boot/boot.img        or a complete custom boot image, used as-is
 builder/                              build pipeline (scripts, installer)

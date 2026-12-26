@@ -21,6 +21,7 @@
 #                                 repacked into the stock boot.img ramdisk
 #     devices/<device>/boot/boot.img  complete custom boot image, used as-is
 #     branding/*bootanimation*.zip    boot animation for every device
+#     branding/*.apk                  PentWatch watch face, set as the default one
 #   overlay/<device>/system/... optional PentWatch files, applied last
 #   overlay/<device>/vendor/... optional PentWatch files, applied last
 #   out/                        build results
@@ -403,6 +404,28 @@ if [ -n "$BOOTANIM_SRC" ]; then
   install_file "$TMP/bootanimation.zip" "$SYS_ROOT/media/bootanimation.zip"
 fi
 
+# Watch face from branding/. It is found by package name, so the file name is free.
+FACE_PKG=com.pentwatch.watchface
+FACE_APK=""
+while IFS= read -r -d '' apk; do
+  if unzip -p "$apk" AndroidManifest.xml | tr -d '\0' | grep -qaF "$FACE_PKG"; then
+    [ -z "$FACE_APK" ] || die "branding/ has two copies of the PentWatch watch face, keep only one"
+    FACE_APK="$apk"
+  else
+    warn "branding/$(basename "$apk") is not the PentWatch watch face, skipping it"
+  fi
+done < <(find "$ROM/branding" -maxdepth 1 -type f -iname '*.apk' -print0 2>/dev/null)
+if [ -n "$FACE_APK" ]; then
+  log "Installing watch face $(basename "$FACE_APK")"
+  install_file "$FACE_APK" "$SYS_ROOT/app/PentWatchFace/PentWatchFace.apk"
+  # Property files where another default face would win over ours.
+  for prop in "$SYS_ROOT/build.prop" "$SYS_ROOT/etc/prop.default" "$VEN_ROOT/build.prop" "$VEN_ROOT/default.prop"; do
+    [ ! -f "$prop" ] || sed -i '/^ro\.config\.wallpaper_component=/d' "$prop"
+  done
+else
+  warn "no PentWatch watch face in branding/, the stock default face is kept"
+fi
+
 log "Branding build.prop"
 BUILD_PROP="$SYS_ROOT/build.prop"
 sed -i '/^# PentWatch$/,$d' "$BUILD_PROP"
@@ -411,6 +434,8 @@ cat >> "$BUILD_PROP" <<EOF
 ro.pentwatch.version=$ROM_VERSION
 ro.pentwatch.device=$DEVICE
 EOF
+# On Wear OS the watch face is the live wallpaper; Android starts this one on a clean install.
+[ -z "$FACE_APK" ] || echo "ro.config.wallpaper_component=$FACE_PKG/.PentWatchFace" >> "$BUILD_PROP"
 
 DISPLAY_ID="$(grep -m1 '^ro.build.display.id=' "$BUILD_PROP" | cut -d= -f2- | tr ' /' '__')"
 DISPLAY_ID="${DISPLAY_ID:-unknown}"
