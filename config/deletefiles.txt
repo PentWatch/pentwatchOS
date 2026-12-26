@@ -1,5 +1,7 @@
 # Stock files removed before the replace tree is applied.
 # One path per line, relative to the partition root (system/... or vendor/...).
+# Keep system/priv-app/TicMcuService and system/priv-app/TicSystem out of this list:
+# Essential Mode and its Function key menu need them.
 # SYSTEM PARTITION
 system/etc/recovery-resource.dat
 system/recovery-from-boot.p
@@ -10,8 +12,6 @@ system/app/WearHandwriting
 system/priv-app/FitnessPrebuiltWearable
 system/priv-app/TicAppsService
 system/priv-app/TicCompanionWear
-system/priv-app/TicMcuService
-system/priv-app/TicSystem
 system/priv-app/TicWatchface
 system/priv-app/WristGesturesTutorial
 # VENDOR PARTITION

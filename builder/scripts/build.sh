@@ -245,6 +245,15 @@ if [ "$SKIP_DELETE" != 1 ] && [ -f "$DELETE_LIST" ]; then
   done < "$DELETE_LIST"
 fi
 
+# Essential Mode comes from the stock image, whose copy has the right signature.
+for app in TicMcuService TicSystem; do
+  if [ -f "$SYS_ROOT/priv-app/$app/$app.apk" ]; then
+    echo "   kept system/priv-app/$app"
+  else
+    warn "system/priv-app/$app is missing, Essential Mode will not work"
+  fi
+done
+
 # --- 3. Apply replace/ tree -------------------------------------------------
 
 log "Applying replace tree ($REPLACE)"

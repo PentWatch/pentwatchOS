@@ -19,4 +19,15 @@
         <permission name="android.permission.QUERY_ALL_PACKAGES" />
         <permission name="android.permission.REQUEST_DELETE_PACKAGES" />
     </privapp-permissions>
+    <!-- Essential Mode. Android 9 does not boot when a privileged permission is not listed. -->
+    <privapp-permissions package="com.mobvoi.wear.mcuservice.aw">
+        <permission name="android.permission.MODIFY_PHONE_STATE"/>
+        <permission name="android.permission.REBOOT"/>
+        <permission name="android.permission.WRITE_SECURE_SETTINGS"/>
+    </privapp-permissions>
+    <privapp-permissions package="com.mobvoi.wear.system.aw">
+        <permission name="android.permission.BATTERY_STATS"/>
+        <permission name="android.permission.MODIFY_PHONE_STATE"/>
+        <permission name="android.permission.READ_PRIVILEGED_PHONE_STATE"/>
+    </privapp-permissions>
 </permissions>
