@@ -364,6 +364,15 @@ if [ -d "$OVERLAY" ]; then
   apply_tree "$OVERLAY"
 fi
 
+# init must be allowed to start the default settings script in the shell domain.
+if [ -f "$SYS_ROOT/etc/init/pentwatch.rc" ]; then
+  if grep -qE '^\(allow init shell \(process \([^)]*\btransition\b' "$SYS_ROOT/etc/selinux/plat_sepolicy.cil" 2>/dev/null; then
+    echo "   SELinux allows the PentWatch default settings"
+  else
+    warn "SELinux does not allow the PentWatch default settings, they will not be applied"
+  fi
+fi
+
 # Put back the stock whitelist entries lost in steps 3 and 5.
 for stock_xml in "$TMP/privapp-stock"/*.xml; do
   [ -f "$stock_xml" ] || continue
