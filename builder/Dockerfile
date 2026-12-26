@@ -6,7 +6,7 @@ FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
         bash ca-certificates coreutils findutils file \
         e2fsprogs attr android-sdk-libsparse-utils \
-        zipalign openjdk-17-jre-headless curl \
+        zipalign apksigner openssl openjdk-17-jre-headless curl \
         python3 zip unzip util-linux mkbootimg \
     && rm -rf /var/lib/apt/lists/*
 

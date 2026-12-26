@@ -45,7 +45,7 @@ docker run --rm --privileged -v ~/pentwatch:/work \
 Dockerfile installed.
 
 Options (environment variables): `ROM_NAME`, `ROM_VERSION`, `INCLUDE_BOOT=1`,
-`SKIP_DELETE=1`, `SKIP_PATCHES=1`, `KEEP_WORKDIR=1`.
+`SKIP_DELETE=1`, `SKIP_PATCHES=0`, `KEEP_WORKDIR=1`.
 
 ## One-time rebrand
 

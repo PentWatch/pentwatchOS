@@ -37,10 +37,34 @@ esac
 for m in /system_root /system /vendor; do
   umount "$m" 2>/dev/null
 done
+for p in system vendor; do
+  dev="$(readlink -f "$BLOCK/$p")"
+  if grep -q "^$dev " /proc/mounts; then
+    abort "$p is still mounted, reboot the recovery and try again"
+  fi
+done
+
+# "<sha256> <size> <name>" of one image, as written by build.sh.
+checksum_line() {
+  unzip -p "$ZIPFILE" checksums.txt | grep " $1\$"
+}
+
+# Read every image from the zip before writing anything. If this recovery cannot
+# unpack them, the watch is left untouched instead of half flashed.
+if command -v sha256sum >/dev/null 2>&1; then
+  ui_print "Checking the zip, this takes a few minutes..."
+  for img in system.img vendor.img boot.img; do
+    line="$(checksum_line "$img")"
+    [ -n "$line" ] || continue
+    got="$(unzip -p "$ZIPFILE" "$img" | sha256sum)"
+    [ "${got%% *}" = "${line%% *}" ] \
+      || abort "Cannot read $img, nothing was written. Use flash-fastboot.sh"
+  done
+fi
 
 # The exit status of a pipe hides unzip errors, so read the partition back.
 verify_image() {
-  line="$(unzip -p "$ZIPFILE" checksums.txt | grep " $1\$")"
+  line="$(checksum_line "$1")"
   want="${line%% *}"
   size="${line#* }"
   size="${size%% *}"
@@ -53,7 +77,7 @@ verify_image() {
   echo 3 > /proc/sys/vm/drop_caches 2>/dev/null
   got="$(head -c "$size" "$BLOCK/$2" | sha256sum)"
   got="${got%% *}"
-  [ "$got" = "$want" ] || abort "$2 was not written correctly, do not reboot"
+  [ "$got" = "$want" ] || abort "$2 was not written correctly. Use flash-fastboot.sh before rebooting"
   ui_print "  $2 verified"
 }
 

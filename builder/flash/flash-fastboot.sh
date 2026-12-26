@@ -24,5 +24,11 @@ done < checksums.txt
 fastboot flash system system.img
 fastboot flash vendor vendor.img
 [ ! -f boot.img ] || fastboot flash boot boot.img
-[ "$WIPE" = 0 ] || fastboot -w
+if [ "$WIPE" = 1 ] && ! fastboot -w; then
+  # Some PCs have a make_f2fs that cannot create the data partition.
+  echo "The ROM is flashed, but user data could not be formatted from this PC."
+  echo "In TWRP: Wipe > Format Data > type yes, then Reboot > System."
+  fastboot reboot recovery
+  exit 1
+fi
 fastboot reboot

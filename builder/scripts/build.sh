@@ -31,7 +31,8 @@
 #   INCLUDE_BOOT    1 to flash the stock boot.img too  (default 0;
 #                   a custom kernel or boot.img is always flashed)
 #   SKIP_DELETE     1 to keep the stock apps           (default 0)
-#   SKIP_PATCHES    1 to skip APK resource patches     (default 0)
+#   SKIP_PATCHES    0 to try the APK resource patches  (default 1: a rebuilt APK loses
+#                   its signature and Android 9 does not install it)
 #   KEEP_WORKDIR    1 to keep the temp directory       (default 0)
 #   APKTOOL         apktool command                    (default apktool, needs 2.9+)
 #   STRICT_PATCHES  1 to stop when an APK patch fails  (default 0: warn, keep stock APK)
@@ -45,7 +46,7 @@ ROM_NAME="${ROM_NAME:-PentWatch}"
 ROM_VERSION="${ROM_VERSION:-$(date +%Y%m%d)}"
 INCLUDE_BOOT="${INCLUDE_BOOT:-0}"
 SKIP_DELETE="${SKIP_DELETE:-0}"
-SKIP_PATCHES="${SKIP_PATCHES:-0}"
+SKIP_PATCHES="${SKIP_PATCHES:-1}"
 KEEP_WORKDIR="${KEEP_WORKDIR:-0}"
 # apktool 2.9+ is required: older versions cannot rebuild apps that contain
 # inline "$" resources (ClockworkSettings does). Distro packages are too old.
@@ -64,6 +65,7 @@ case "$DEVICE" in
   rover|rubyfish) ;;
   *) die "usage: $0 <rover|rubyfish>" ;;
 esac
+command -v apksigner >/dev/null || die "apksigner not found"
 [ "$(id -u)" -eq 0 ] || die "must run as root (loop mounts); in Docker use --privileged"
 
 STOCK="$WORK/stock/$DEVICE"
@@ -169,9 +171,41 @@ make_dirs() {
   label_like_parent "$dir"
 }
 
+# Print the SHA-256 of the certificates that sign an APK.
+apk_signers() {
+  local out cert
+  if out="$(apksigner verify --print-certs --min-sdk-version "$DEVICE_SDK" "$1" 2>/dev/null)"; then
+    sed -n 's/^Signer .*certificate SHA-256 digest: //p' <<< "$out" | sort
+    return 0
+  fi
+  # Some prebuilt Google apps lost their v2/v3 block but keep every v1 file intact,
+  # and the watch accepts them from system. Read the v1 certificate in that case.
+  out="$(apksigner verify --min-sdk-version "$DEVICE_SDK" "$1" 2>&1 | grep '^ERROR' || true)"
+  if [ -z "$out" ] || grep -qv 'Signature stripped?$' <<< "$out"; then
+    return 1
+  fi
+  cert="$(unzip -Z1 "$1" | grep -m1 -E '^META-INF/[^/]+\.(RSA|EC|DSA)$')" || return 1
+  unzip -p "$1" "$cert" | openssl pkcs7 -inform DER -print_certs \
+    | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':' | tr 'A-F' 'a-f'
+}
+
+# Decide whether an APK can take the place of the one at $2, if there is one.
+apk_can_replace() {
+  local new_signers stock_signers
+  new_signers="$(apk_signers "$1")" || die "$(basename "$1") has no valid signature, Android would not install it"
+  [ -f "$2" ] || return 0
+  stock_signers="$(apk_signers "$2")" || { warn "cannot read the signature of stock $(basename "$2")"; return 0; }
+  [ "$new_signers" = "$stock_signers" ]
+}
+
 # Install one file, keeping owner/mode/label when it replaces a stock file.
 install_file() {
   local src="$1" dst="$2"
+  # An app that shares a system user ID must be signed with this firmware's key.
+  if [[ "$src" == *.apk ]] && ! apk_can_replace "$src" "$dst"; then
+    warn "$(basename "$src") is signed with another key, keeping the stock one"
+    return 0
+  fi
   make_dirs "$(dirname "$dst")"
   if [ -f "$dst" ]; then
     # Writing in place keeps the inode, so ownership and xattrs survive.
@@ -285,6 +319,10 @@ patch_apk() {
   (cd "$work/res-new" && zip -q -0 "$work/patched.apk" resources.arsc && zip -q -r -D "$work/patched.apk" res) || return 1
   zipalign -f -p 4 "$work/patched.apk" "$work/aligned.apk" || return 1
   [ -s "$work/aligned.apk" ] || return 1
+  if ! apk_signers "$work/aligned.apk" >/dev/null; then
+    warn "the rebuilt $apk_name has no valid signature, Android would not install it"
+    return 1
+  fi
   # Only now overwrite the stock APK (in place, to keep owner and label).
   cat "$work/aligned.apk" > "$apk"
 }
