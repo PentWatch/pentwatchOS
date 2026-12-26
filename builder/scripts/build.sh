@@ -8,7 +8,8 @@
 #   4. apply strings.xml.part patches to APKs (e.g. ClockworkSettings)
 #   5. copy the PentWatch overlay (your own branding and apps)
 #   6. build boot.img with your custom kernel, if there is one
-#   7. pack everything into a TWRP-flashable zip
+#   7. add Magisk root to boot.img (INCLUDE_ROOT)
+#   8. pack everything into a TWRP-flashable zip
 #
 # Usage: build.sh <rover|rubyfish>
 #
@@ -31,6 +32,8 @@
 #   ROM_VERSION     value for ro.pentwatch.version     (default: date)
 #   INCLUDE_BOOT    1 to flash the stock boot.img too  (default 0;
 #                   a custom kernel or boot.img is always flashed)
+#   INCLUDE_ROOT    1 to build in Magisk root, 0 to leave it out
+#                   (default 1 for rubyfish, 0 for rover, where it is not tested)
 #   SKIP_DELETE     1 to keep the stock apps           (default 0)
 #   SKIP_PATCHES    0 to try the APK resource patches  (default 1: a rebuilt APK loses
 #                   its signature and Android 9 does not install it)
@@ -46,6 +49,7 @@ WORK="${WORK:-/work}"
 ROM_NAME="${ROM_NAME:-PentWatch}"
 ROM_VERSION="${ROM_VERSION:-$(date +%Y%m%d)}"
 INCLUDE_BOOT="${INCLUDE_BOOT:-0}"
+INCLUDE_ROOT="${INCLUDE_ROOT:-}"
 SKIP_DELETE="${SKIP_DELETE:-0}"
 SKIP_PATCHES="${SKIP_PATCHES:-1}"
 KEEP_WORKDIR="${KEEP_WORKDIR:-0}"
@@ -66,6 +70,9 @@ case "$DEVICE" in
   rover|rubyfish) ;;
   *) die "usage: $0 <rover|rubyfish>" ;;
 esac
+if [ -z "$INCLUDE_ROOT" ]; then
+  [ "$DEVICE" = rubyfish ] && INCLUDE_ROOT=1 || INCLUDE_ROOT=0
+fi
 command -v apksigner >/dev/null || die "apksigner not found"
 [ "$(id -u)" -eq 0 ] || die "must run as root (loop mounts); in Docker use --privileged"
 
@@ -78,10 +85,14 @@ PATCHES="$ROM/devices/$DEVICE/patches"
 DELETE_LIST="$ROM/config/deletefiles.txt"
 KERNEL_DIR="$ROM/devices/$DEVICE/kernel"
 CUSTOM_BOOT="$ROM/devices/$DEVICE/boot/boot.img"
+# The Magisk app of the ROM. Root is taken from this same file, because Magisk only
+# obeys the app it was built for.
+MAGISK_APK="$REPLACE/system/priv-app/Magisk/Magisk.apk"
 
 [ -f "$STOCK/system.img" ] || die "missing $STOCK/system.img"
 [ -f "$STOCK/vendor.img" ] || die "missing $STOCK/vendor.img"
 [ -d "$REPLACE" ] || die "missing replace tree: $REPLACE"
+[ "$INCLUDE_ROOT" != 1 ] || [ -f "$MAGISK_APK" ] || die "missing $MAGISK_APK, or set INCLUDE_ROOT=0"
 
 # Files still stored as Git LFS pointers would be flashed as 130-byte text files.
 lfs_pointers="$(grep -rl --include='*.apk' '^version https://git-lfs' "$ROM/devices" 2>/dev/null || true)"
@@ -185,7 +196,9 @@ apk_signers() {
   if [ -z "$out" ] || grep -qv 'Signature stripped?$' <<< "$out"; then
     return 1
   fi
-  cert="$(unzip -Z1 "$1" | grep -m1 -E '^META-INF/[^/]+\.(RSA|EC|DSA)$')" || return 1
+  # Read the whole list: with pipefail, a reader that stops early makes unzip fail at random.
+  cert="$(unzip -Z1 "$1" | awk '/^META-INF\/[^\/]+\.(RSA|EC|DSA)$/ && !n++')"
+  [ -n "$cert" ] || return 1
   unzip -p "$1" "$cert" | openssl pkcs7 -inform DER -print_certs \
     | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':' | tr 'A-F' 'a-f'
 }
@@ -288,7 +301,7 @@ patch_apk() {
 
   # Rewriting the zip drops the v2/v3 signing block, so without a v1 signature
   # Android would find no certificate and ignore the app.
-  if ! unzip -l "$apk" | grep -qE 'META-INF/[^/]+\.(RSA|DSA|EC)$'; then
+  if ! unzip -l "$apk" | grep -E 'META-INF/[^/]+\.(RSA|DSA|EC)$' >/dev/null; then
     warn "$apk_name has no v1 signature"
     return 1
   fi
@@ -408,7 +421,7 @@ fi
 FACE_PKG=com.pentwatch.watchface
 FACE_APK=""
 while IFS= read -r -d '' apk; do
-  if unzip -p "$apk" AndroidManifest.xml | tr -d '\0' | grep -qaF "$FACE_PKG"; then
+  if unzip -p "$apk" AndroidManifest.xml | tr -d '\0' | grep -aF "$FACE_PKG" >/dev/null; then
     [ -z "$FACE_APK" ] || die "branding/ has two copies of the PentWatch watch face, keep only one"
     FACE_APK="$apk"
   else
@@ -490,13 +503,67 @@ elif [ "$INCLUDE_BOOT" = 1 ]; then
   BOOT_IMG="$STOCK/boot.img"
 fi
 
+# --- 7. Root ------------------------------------------------------------------
+
+# Patch a boot image with the Magisk script of the APK, as the Magisk app does on the watch.
+# These watches have no ramdisk in boot.img: Magisk adds one and changes one word in the
+# kernel (skip_initramfs) so that it is used.
+root_boot_image() {
+  local src="$1" dst="$2" work="$TMP/magisk" host_abi status
+  case "$(uname -m)" in
+    x86_64) host_abi=x86_64 ;;
+    aarch64) host_abi=arm64-v8a ;;
+    *) die "Magisk has no patch tool for $(uname -m), set INCLUDE_ROOT=0" ;;
+  esac
+  mkdir -p "$work/check"
+  unzip -q -j "$MAGISK_APK" assets/boot_patch.sh assets/util_functions.sh \
+    "lib/$host_abi/libmagiskboot.so" -d "$work" || die "$MAGISK_APK is not a Magisk APK"
+  mv "$work/libmagiskboot.so" "$work/magiskboot"
+  # The watch runs 32-bit Android.
+  unzip -p "$MAGISK_APK" lib/armeabi-v7a/libmagiskinit.so > "$work/magiskinit"
+  unzip -p "$MAGISK_APK" lib/armeabi-v7a/libmagisk32.so > "$work/magisk32"
+  cp "$src" "$work/in.img"
+
+  # Same flags Magisk picks on the watch: system-as-root, encrypted data, vbmeta partition.
+  (
+    cd "$work"
+    env SOURCEDMODE=true KEEPVERITY=true KEEPFORCEENCRYPT=true PATCHVBMETAFLAG=false RECOVERYMODE=false \
+      bash -c 'ui_print() { echo "   $1"; }; abort() { echo "$1" >&2; exit 1; }; . ./boot_patch.sh in.img'
+  ) > "$work/patch.log" 2>&1 || { cat "$work/patch.log" >&2; die "Magisk could not patch the boot image"; }
+  [ -s "$work/new-boot.img" ] || { cat "$work/patch.log" >&2; die "Magisk made no boot image"; }
+
+  # Unpack the result: a missing patch would only show up as a watch without root.
+  (cd "$work/check" && ../magiskboot unpack ../new-boot.img) >/dev/null 2>&1 \
+    || die "the rooted boot image cannot be read back"
+  status=0
+  (cd "$work/check" && ../magiskboot cpio ramdisk.cpio test) >/dev/null 2>&1 || status=$?
+  [ $((status & 3)) -eq 1 ] || die "the rooted boot image has no Magisk ramdisk"
+  if grep -qa skip_initramfs "$work/check/kernel"; then
+    die "the kernel would still skip the Magisk ramdisk"
+  fi
+  mv "$work/new-boot.img" "$dst"
+}
+
+NOROOT_BOOT_IMG=""
+if [ "$INCLUDE_ROOT" = 1 ]; then
+  if [ -z "$BOOT_IMG" ]; then
+    [ -f "$STOCK/boot.img" ] || die "INCLUDE_ROOT=1 but there is no boot image to patch"
+    BOOT_IMG="$STOCK/boot.img"
+  fi
+  log "Adding Magisk root to the boot image"
+  root_boot_image "$BOOT_IMG" "$TMP/boot-root.img"
+  # Kept in the zip as a way back. The installers do not flash it.
+  NOROOT_BOOT_IMG="$BOOT_IMG"
+  BOOT_IMG="$TMP/boot-root.img"
+fi
+
 # The stock dtbo refers to labels of the kernel device tree. A device tree built
 # without them (dtc -@) cannot be combined with it and the watch does not boot.
 if [ "$DEVICE" = rubyfish ] && [ -n "$BOOT_IMG" ] && ! grep -qa '__symbols__' "$BOOT_IMG"; then
   die "the kernel device tree has no __symbols__, it would not boot with the stock dtbo"
 fi
 
-# --- 7. Pack flashable zip --------------------------------------------------
+# --- 8. Pack flashable zip --------------------------------------------------
 
 ZIP_NAME="${ROM_NAME}-${DISPLAY_ID}_${DEVICE}_${ROM_VERSION}.zip"
 log "Packing $ZIP_NAME"
@@ -507,6 +574,7 @@ sed -e "s/@DEVICE@/$DEVICE/g" -e "s/@ROM_NAME@/$ROM_NAME $ROM_VERSION/g" \
 cp "$FLASH_DIR/updater-script" "$PKG/META-INF/com/google/android/updater-script"
 mv "$TMP/system.img" "$TMP/vendor.img" "$PKG/"
 [ -z "$BOOT_IMG" ] || cp "$BOOT_IMG" "$PKG/boot.img"
+[ -z "$NOROOT_BOOT_IMG" ] || cp "$NOROOT_BOOT_IMG" "$PKG/boot-noroot.img"
 cp "$FLASH_DIR/flash-fastboot.sh" "$PKG/"
 # "<sha256> <size> <name>" per image, checked by update-binary after writing.
 for img in "$PKG"/*.img; do

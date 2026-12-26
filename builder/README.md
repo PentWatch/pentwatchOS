@@ -17,7 +17,8 @@ Supported watches: `rover` and `rubyfish` (TicWatch Pro 3).
    signature is kept.
 5. Copy `overlay/<device>/` (your own PentWatch files) and stamp `build.prop`
    with `ro.pentwatch.version` and `ro.pentwatch.device`.
-6. Pack `system.img`, `vendor.img` (and `boot.img` with `INCLUDE_BOOT=1`) into
+6. Add Magisk root to `boot.img` (rubyfish by default, see Root).
+7. Pack `system.img`, `vendor.img` (and `boot.img` with `INCLUDE_BOOT=1`) into
    `out/PentWatch-<display.id>_<device>_<version>.zip` plus a `.sha256`.
 
 ## Volume layout
@@ -45,7 +46,20 @@ docker run --rm --privileged -v ~/pentwatch:/work \
 Dockerfile installed.
 
 Options (environment variables): `ROM_NAME`, `ROM_VERSION`, `INCLUDE_BOOT=1`,
+`INCLUDE_ROOT=0`,
 `SKIP_DELETE=1`, `SKIP_PATCHES=0`, `KEEP_WORKDIR=1`.
+
+## Root
+
+rubyfish builds include root. The boot image is patched with the Magisk in
+`devices/rubyfish/replace/system/priv-app/Magisk/Magisk.apk`, a watch version of
+Magisk 24.3 (`wear.oneos.magisk`). By default its app gives root to
+any app without asking. To be asked: Magisk > Settings > Automatic Response > Prompt.
+Do not install the official Magisk app next to it: it cannot manage this
+root. Set `INCLUDE_ROOT=0` (or untick "root" in the workflow) to build without root.
+
+The zip also has `boot-noroot.img`, the same kernel without Magisk. To remove root, or
+if the watch does not boot: `fastboot flash boot boot-noroot.img`
 
 ## One-time rebrand
 
