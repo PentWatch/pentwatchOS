@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Flash the ROM with fastboot. Run it on a PC from the extracted ROM zip,
-# with the watch in the bootloader. vbmeta verification must be disabled already.
+# with the watch in the bootloader. vbmeta verification must be disabled already,
+# unless this is a full ROM, which brings its own vbmeta.img.
 #
 # Usage: ./flash-fastboot.sh [--wipe]
 #   --wipe   also erase user data (needed when coming from stock)
@@ -21,6 +22,9 @@ while read -r sum size name; do
     || { echo "$name is damaged, extract the zip again" >&2; exit 1; }
 done < checksums.txt
 
+for name in dtbo vbmeta; do
+  [ ! -f "$name.img" ] || fastboot flash "$name" "$name.img"
+done
 fastboot flash system system.img
 fastboot flash vendor vendor.img
 [ ! -f boot.img ] || fastboot flash boot boot.img

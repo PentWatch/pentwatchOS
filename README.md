@@ -34,6 +34,17 @@ tools/                                stock image download/upload helpers
 Edit files on github.com (or with git) and commit to `main`. Any change in
 `devices/`, `config/`, `overlay/` or `builder/` starts a new build.
 
+## Full ROM
+
+Actions -> "Build full ROM" -> Run workflow. The zip also has `dtbo.img` and
+`vbmeta.img` (verification disabled), for a watch that comes from stock. It is only
+for the TicWatch Pro 3 Ultra GPS: `devices/rubyfish/firmware/dtbo.img` comes from its
+stock PMRB.210831.003. `vbmeta.img` comes from the stock images, or from the same
+folder if you add one there.
+
+It never writes persist, modem, recovery or the bootloader. User data is only erased
+with `./flash-fastboot.sh --wipe`.
+
 ## Custom kernel
 
 For rubyfish the newest release of `PentWatch/PentwatchOS-ticwatch-kernel` is

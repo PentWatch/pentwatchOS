@@ -2,7 +2,7 @@
 # Upload stock partition dumps as release assets, once per device.
 # The build workflow downloads them from the "stock-<device>" release.
 #
-# Usage: tools/upload-stock.sh <device> <dir with system.img vendor.img [boot.img]>
+# Usage: tools/upload-stock.sh <device> <dir with system.img vendor.img [boot.img dtbo.img vbmeta.img]>
 # Run inside your PentWatch-ROM clone with gh logged in. Keep the repo private:
 # these images contain proprietary Mobvoi and Google software.
 
@@ -13,7 +13,7 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 files=()
-for img in system vendor boot; do
+for img in system vendor boot dtbo vbmeta; do
   [ -f "$DIR/$img.img" ] || continue
   echo "Compressing $img.img"
   gzip -c -6 "$DIR/$img.img" > "$TMP/$img.img.gz"

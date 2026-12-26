@@ -1,0 +1,29 @@
+# Build the full PentWatch ROM: the normal ROM plus dtbo and vbmeta (verification
+# disabled), for a watch that comes from stock. Runs only when started by hand.
+# It never includes persist, modem, recovery or bootloader images.
+
+name: Build full ROM
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: ROM version (empty = date + run number)
+        required: false
+      root:
+        description: Build in Magisk root
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  full:
+    uses: ./.github/workflows/build-rom.yml
+    with:
+      device: rubyfish
+      version: ${{ inputs.version }}
+      root: ${{ inputs.root }}
+      full: true
+    secrets: inherit

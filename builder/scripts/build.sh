@@ -23,6 +23,8 @@
 #     devices/<device>/boot/boot.img  complete custom boot image, used as-is
 #     branding/*bootanimation*.zip    boot animation for every device
 #     branding/*.apk                  PentWatch watch face, set as the default one
+#     devices/<device>/firmware/  dtbo.img and vbmeta.img for a full ROM; each one
+#                                 wins over the file of the same name in stock/
 #   overlay/<device>/system/... optional PentWatch files, applied last
 #   overlay/<device>/vendor/... optional PentWatch files, applied last
 #   out/                        build results
@@ -34,6 +36,8 @@
 #                   a custom kernel or boot.img is always flashed)
 #   INCLUDE_ROOT    1 to build in Magisk root, 0 to leave it out
 #                   (default 1 for rubyfish, 0 for rover, where it is not tested)
+#   FULL            1 to add dtbo.img and vbmeta.img (verification disabled) to the
+#                   zip, for a watch that comes from stock   (default 0)
 #   SKIP_DELETE     1 to keep the stock apps           (default 0)
 #   SKIP_PATCHES    0 to try the APK resource patches  (default 1: a rebuilt APK loses
 #                   its signature and Android 9 does not install it)
@@ -50,6 +54,7 @@ ROM_NAME="${ROM_NAME:-PentWatch}"
 ROM_VERSION="${ROM_VERSION:-$(date +%Y%m%d)}"
 INCLUDE_BOOT="${INCLUDE_BOOT:-0}"
 INCLUDE_ROOT="${INCLUDE_ROOT:-}"
+FULL="${FULL:-0}"
 SKIP_DELETE="${SKIP_DELETE:-0}"
 SKIP_PATCHES="${SKIP_PATCHES:-1}"
 KEEP_WORKDIR="${KEEP_WORKDIR:-0}"
@@ -93,6 +98,23 @@ MAGISK_APK="$REPLACE/system/priv-app/Magisk/Magisk.apk"
 [ -f "$STOCK/vendor.img" ] || die "missing $STOCK/vendor.img"
 [ -d "$REPLACE" ] || die "missing replace tree: $REPLACE"
 [ "$INCLUDE_ROOT" != 1 ] || [ -f "$MAGISK_APK" ] || die "missing $MAGISK_APK, or set INCLUDE_ROOT=0"
+
+# Find the extra images of a full ROM and check them before the long part of the build.
+# Never add persist, modem or bootloader images here: persist is unique to each watch.
+FULL_IMAGES=()
+if [ "$FULL" = 1 ]; then
+  for name in dtbo vbmeta; do
+    src="$ROM/devices/$DEVICE/firmware/$name.img"
+    [ -f "$src" ] || src="$STOCK/$name.img"
+    [ -f "$src" ] || die "no $name.img for a full ROM, add it as devices/$DEVICE/firmware/$name.img"
+    case "$name" in
+      dtbo)   magic=d7b7ab1e ;;
+      vbmeta) magic=41564230 ;;  # "AVB0"
+    esac
+    [ "$(od -An -tx1 -N4 "$src" | tr -d ' ')" = "$magic" ] || die "$src is not a $name image"
+    FULL_IMAGES+=("$src")
+  done
+fi
 
 # Files still stored as Git LFS pointers would be flashed as 130-byte text files.
 lfs_pointers="$(grep -rl --include='*.apk' '^version https://git-lfs' "$ROM/devices" 2>/dev/null || true)"
@@ -576,6 +598,15 @@ mv "$TMP/system.img" "$TMP/vendor.img" "$PKG/"
 [ -z "$BOOT_IMG" ] || cp "$BOOT_IMG" "$PKG/boot.img"
 [ -z "$NOROOT_BOOT_IMG" ] || cp "$NOROOT_BOOT_IMG" "$PKG/boot-noroot.img"
 cp "$FLASH_DIR/flash-fastboot.sh" "$PKG/"
+for src in "${FULL_IMAGES[@]}"; do
+  log "Adding $(basename "$src") from ${src%/*}"
+  cp "$src" "$PKG/"
+done
+if [ -f "$PKG/vbmeta.img" ]; then
+  # Last byte of the AVB flags: 3 disables verity and verification, the same change as
+  # "fastboot --disable-verity --disable-verification".
+  printf '\003' | dd of="$PKG/vbmeta.img" bs=1 seek=123 conv=notrunc status=none
+fi
 # "<sha256> <size> <name>" per image, checked by update-binary after writing.
 for img in "$PKG"/*.img; do
   echo "$(sha256sum < "$img" | cut -d' ' -f1) $(stat -c %s "$img") $(basename "$img")"

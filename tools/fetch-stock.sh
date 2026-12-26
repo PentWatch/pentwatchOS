@@ -13,6 +13,8 @@
 #   system.img  | system_image.emmc.win
 #   vendor.img  | vendor_image.emmc.win
 #   boot.img    | boot.emmc.win
+#   dtbo.img    | dtbo.emmc.win     (only for a full ROM)
+#   vbmeta.img  | vbmeta.emmc.win   (only for a full ROM)
 
 set -euo pipefail
 
@@ -70,4 +72,6 @@ pick() {
 pick system.img system.img system_image.emmc.win || { echo "no system image found in download" >&2; exit 1; }
 pick vendor.img vendor.img vendor_image.emmc.win || { echo "no vendor image found in download" >&2; exit 1; }
 pick boot.img   boot.img boot.emmc.win || echo "  (no boot image, fine unless INCLUDE_BOOT=1)"
+pick dtbo.img   dtbo.img dtbo.emmc.win || echo "  (no dtbo image)"
+pick vbmeta.img vbmeta.img vbmeta.emmc.win || echo "  (no vbmeta image)"
 ls -lh "$DEST"

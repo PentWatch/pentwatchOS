@@ -53,7 +53,7 @@ checksum_line() {
 # unpack them, the watch is left untouched instead of half flashed.
 if command -v sha256sum >/dev/null 2>&1; then
   ui_print "Checking the zip, this takes a few minutes..."
-  for img in system.img vendor.img boot.img; do
+  for img in system.img vendor.img boot.img dtbo.img vbmeta.img; do
     line="$(checksum_line "$img")"
     [ -n "$line" ] || continue
     got="$(unzip -p "$ZIPFILE" "$img" | sha256sum)"
@@ -94,6 +94,9 @@ flash_image() {
 flash_image system.img system
 flash_image vendor.img vendor
 flash_image boot.img boot
+# Only in a full ROM.
+flash_image dtbo.img dtbo
+flash_image vbmeta.img vbmeta
 
 sync
 ui_print "Done. Coming from stock or another ROM: Wipe, Format Data."
