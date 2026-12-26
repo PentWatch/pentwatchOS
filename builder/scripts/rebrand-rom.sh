@@ -19,6 +19,9 @@ for dev in "$ROM"/devices/*/replace; do
   # drop them so PentWatch never reports to or updates from OneOS.
   rm -rf "$dev/system/priv-app/OneOSSTATS" "$dev/system/priv-app/OTAUpdater"
   rm -f  "$dev/system/etc/permissions/oneos.romstats.xml"
+  # Apps PentWatch does not ship. libtoolChecker.so is only used by OneOSCenter.
+  rm -rf "$dev/system/priv-app/OneOSCenter" "$dev/system/app/MSOutlook"
+  rm -f  "$dev/system/lib/libtoolChecker.so"
 
   perms="$dev/system/etc/permissions/privapp-permissions-oneteam.xml"
   if [ -f "$perms" ]; then
@@ -29,5 +32,5 @@ for dev in "$ROM"/devices/*/replace; do
   fi
 done
 
-echo "Rebranded. Still manual: bootanimation.zip, OneOSCenter/ButtonLauncher APKs"
-echo "(rebuild them with new package names and update privapp-permissions-pentwatch.xml)."
+echo "Rebranded. Still manual: bootanimation.zip, ButtonLauncher APK"
+echo "(rebuild it with a new package name and update privapp-permissions-pentwatch.xml)."

@@ -53,9 +53,9 @@ Options (environment variables): `ROM_NAME`, `ROM_VERSION`, `INCLUDE_BOOT=1`,
 scripts/rebrand-rom.sh <PentWatch-ROM repo> PentWatch
 ```
 
-Changes the Settings label to "PentWatch Version", removes the OneOS stats app
-and OTA updater, and renames the privapp permissions file. The import workflow
-runs it automatically.
+Changes the Settings label to "PentWatch Version", removes the OneOS stats app,
+OTA updater, OneOS Center and Outlook, and renames the privapp permissions file.
+The import workflow runs it automatically.
 
 ## Flashing
 

@@ -6,10 +6,12 @@
 system/etc/recovery-resource.dat
 system/recovery-from-boot.p
 system/app/ClockworkFlashlight
+system/app/MSOutlook
 system/app/RemindersPrebuiltWearable
 system/app/TranslatePrebuiltWearable
 system/app/WearHandwriting
 system/priv-app/FitnessPrebuiltWearable
+system/priv-app/OneOSCenter
 system/priv-app/TicAppsService
 system/priv-app/TicCompanionWear
 system/priv-app/TicWatchface
