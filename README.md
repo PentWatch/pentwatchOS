@@ -1,5 +1,7 @@
 # PentWatch ROM
 
+[![Build ROM](https://github.com/PentWatch/pentwatchOS/actions/workflows/build-rom.yml/badge.svg)](https://github.com/PentWatch/pentwatchOS/actions/workflows/build-rom.yml)
+
 Wear OS custom ROM for the Mobvoi TicWatch Pro 3 (`rover` and `rubyfish`).
 Everything builds on GitHub Actions.
 
